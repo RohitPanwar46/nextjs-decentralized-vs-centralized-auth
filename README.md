@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+## Decentralized vs Centralized Auth (Next.js 15)
 
-## Getting Started
+This app demonstrates two auth systems side-by-side:
 
-First, run the development server:
+- SIWE (Sign-In with Ethereum) using `siwe` + httpOnly JWT cookie
+- Google OAuth using `next-auth`
 
+Pages:
+- `/` Overview of both methods and differences
+- `/login` Choose SIWE or Google to sign in
+- `/protected` Example protected page (requires SIWE or Google session)
+
+### Tech
+- Next.js App Router
+- SIWE (`siwe`), JWT (`jose`)
+- NextAuth (Google provider)
+- Middleware guard for protected routes
+
+---
+
+## Quick start
+
+1) Install deps
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm i
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2) Create `.env.local` from `.env.example` and fill in values
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+3) Dev server
+```bash
+npm run dev
+```
+Open http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Environment variables
 
-To learn more about Next.js, take a look at the following resources:
+Copy `.env.example` → `.env.local` and set:
+- `JWT_SECRET`: long random string for SIWE session JWT
+- `NEXTAUTH_SECRET`: long random string for NextAuth
+- `NEXTAUTH_URL`: `http://localhost:3000` (dev) or your prod URL
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: from Google Cloud Console
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Google Console setup (OAuth 2.0 Client → Web application):
+- Authorized JavaScript origin: `http://localhost:3000`
+- Authorized redirect URI: `http://localhost:3000/api/auth/callback/google`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+For production, add your domain versions:
+- Origin: `https://your-domain.com`
+- Redirect: `https://your-domain.com/api/auth/callback/google`
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How it works
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+SIWE flow:
+1. Client requests `/api/siwe/nonce` and stores a nonce cookie
+2. Wallet signs EIP‑4361 message (domain, URI, chainId, nonce, issuedAt)
+3. Server verifies signature + nonce + domain in `/api/siwe/verify`
+4. Server issues httpOnly JWT cookie `siwe-session`
+
+Google flow:
+- NextAuth handles OAuth at `/api/auth/[...nextauth]` and stores a session token cookie
+
+Route protection:
+- `middleware.js` allows `/protected` when either `siwe-session` is valid or a NextAuth session cookie exists
+- `app/protected/page.js` re-validates on the server
+
+---
+
+## Production notes
+- Serve over HTTPS. Cookies are `secure` in production by default in this repo
+- Set strong `JWT_SECRET` and `NEXTAUTH_SECRET`
+- Optionally restrict SIWE to specific chain IDs and add rate limits on `/api/siwe/nonce` and `/api/siwe/verify`
+- Consider a DB (Prisma adapter) for NextAuth if you need account linking/auditing
+
+---
+
+## Scripts
+```bash
+npm run dev   # start dev server
+npm run build # build
+npm run start # start production server
+```
